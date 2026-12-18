@@ -4,6 +4,9 @@ name: video-oku
 # (ve istenirse karelerini) cikarir. Sonuc depoya yazilmaz (depo herkese acik),
 # calisma gunlugunda ve artifact olarak kalir.
 on:
+  push:
+    branches: ["claude/**"]
+    paths: ["istek/link.txt"]
   workflow_dispatch:
     inputs:
       url:
@@ -21,7 +24,15 @@ jobs:
   oku:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      URL_GIRDI: ${{ inputs.url }}
+      KARE_GIRDI: ${{ inputs.frames }}
     steps:
+      - uses: actions/checkout@v4
+      - name: Linki belirle
+        run: |
+          if [ -n "$URL_GIRDI" ]; then U="$URL_GIRDI"; K="$KARE_GIRDI"; else U=$(sed -n 1p istek/link.txt); K=$(sed -n 2p istek/link.txt); fi
+          echo "URL=$U" >> "$GITHUB_ENV"; echo "KARE=${K:-false}" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -30,8 +41,6 @@ jobs:
         run: pip install -U "yt-dlp[default]" faster-whisper
 
       - name: Bilgi ve altyazi
-        env:
-          URL: ${{ inputs.url }}
         run: |
           mkdir -p out && cd out
           echo "::group::bilgi"
@@ -51,8 +60,6 @@ jobs:
           ls -la
 
       - name: Altyazi yoksa sesi indir ve yaziya cevir
-        env:
-          URL: ${{ inputs.url }}
         run: |
           cd out
           if ls sub*.vtt >/dev/null 2>&1; then echo "Altyazi var, ses indirilmiyor."; exit 0; fi
@@ -68,9 +75,7 @@ jobs:
           PY
 
       - name: Kareler (istege bagli)
-        if: ${{ inputs.frames == 'true' }}
-        env:
-          URL: ${{ inputs.url }}
+        if: ${{ env.KARE == 'true' }}
         run: |
           cd out && mkdir -p kareler
           yt-dlp --no-playlist -f "worst[ext=mp4]/worst" -o video.mp4 "$URL" || { echo "VIDEO INDIRILEMEDI"; exit 0; }
